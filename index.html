@@ -374,6 +374,7 @@ function entrySummary(e) {
 function entryTitle(e) {
   const f = FORMS[e.type]; let t = f ? f.label : e.type;
   if (e.type === 'NOTE' && e.source === 'calendar') t = '📅 Calendar';
+  else if (e.type === 'NOTE' && e.data && e.data.kind === 'memo') t = '📄 Signed memo' + (e.data.memoTitle ? ' · ' + e.data.memoTitle : '');
   else if (e.type === 'NOTE') t = (e.data && e.data.kind === 'positive' ? '★ Positive' : '⚠ Fault') + (e.category ? ' · ' + e.category : '');
   if (e.type === 'WRITTEN' && e.data && e.data.level) t = e.data.level;
   if (e.type === 'PROBATION' && e.data && e.data.review) t = 'Probation · ' + e.data.review;
@@ -880,7 +881,7 @@ function renderEntry(app, p) {
     (docNoOf(e) ? '<div class="kv"><b>Document no.</b><div class="v"><b>' + esc(docNoOf(e)) + '</b></div></div>' : '') +
     '<div class="kv"><b>Date</b><div class="v">' + esc(fmtDate(e.date)) + (e.time ? ' · ' + esc(e.time) : '') + '</div></div>';
   if (e.type === 'NOTE') {
-    rows += '<div class="kv"><b>Note</b><div class="v">' + esc(e.text) + '</div></div>' + (e.teams && e.teams.length ? '<div class="kv"><b>Teams</b><div class="v">' + esc(e.teams.join(', ')) + '</div></div>' : '');
+    rows += (d.kind === 'memo' && /^https:\/\/(drive|docs)\.google\.com\//.test(d.pdfUrl || '') ? '<div class="kv"><b>Signed PDF</b><div class="v"><a href="' + esc(d.pdfUrl) + '" target="_blank" rel="noopener">Open signed memo (PDF)</a></div></div>' : '') + '<div class="kv"><b>Note</b><div class="v">' + esc(e.text) + '</div></div>' + (e.teams && e.teams.length ? '<div class="kv"><b>Teams</b><div class="v">' + esc(e.teams.join(', ')) + '</div></div>' : '');
   } else if (def) {
     def.fields.forEach(f => {
       if (f.k === 'date' || f.k === 'time' || f.k === 'teamOther' || f.k === 'catsOther' || !visible(f, d) || d[f.k] == null || d[f.k] === '' || (Array.isArray(d[f.k]) && !d[f.k].length)) return;
