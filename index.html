@@ -893,8 +893,10 @@ function renderEntry(app, p) {
   rows += '<div class="kv"><b>Logged by</b><div class="v">' + esc(e.author) + (e.updatedBy && e.updatedBy !== e.author ? ' (last edited by ' + esc(e.updatedBy) + ')' : '') + (e.source === 'calendar' ? ' · from the Calendar' : '') + (e.source === 'checkpoints' ? ' · from Check Points' : '') + '</div></div>';
   let h = '<div class="card">' + rows + '</div><div class="card">';
   if (def && def.pdf) h += '<button class="btn" id="enPdf">PDF</button><div style="height:10px"></div>';
+  if (e.type === 'NOTE' && d.kind === 'memo' && d.sigImg) h += '<button class="btn" id="enMemoPdf">Download signed memo (PDF)</button><div style="height:10px"></div>';
   h += '<button class="btn ghost" id="enEdit">Edit</button><div style="height:10px"></div><button class="btn danger" id="enDel">Delete</button><div class="sync" id="enDelHint">Tap Delete twice. Deleted records are kept in the sheet history.</div></div>';
   app.innerHTML = h;
+  if ($('enMemoPdf')) $('enMemoPdf').onclick = () => { try { const f = buildMemoPdf(e); f.doc.save(f.name); toast('PDF saved'); } catch (err) { toast('Could not build the PDF: ' + (err && err.message || err), 6000); } };
   if ($('enPdf')) $('enPdf').onclick = async () => {
     let sg = {};
     try { const r = await api('getSigs', { id: e.id }); sg = r || {}; } catch (err) { toast(netErr(err), 7000); return; }
@@ -924,6 +926,46 @@ function pdfFilename(e) {
   const f = FORMS[e.type]; const n = (e.employeeNames[0] || 'Employee').replace(/[^a-z0-9]+/gi, '_');
   return f.label.replace(/[^a-z0-9]+/gi, '_') + '_' + n + '_' + e.date + (docNoOf(e) ? '_' + docNoOf(e) : '') + '.pdf';
 }
+/* Signed memo PDF, built here from the entry (no Drive needed). White background, black text. */
+function buildMemoPdf(e) {
+  const d = e.data || {};
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+  const pageW = 210, mL = 18, mR = 18, cw = pageW - mL - mR;
+  let y = 20;
+  const h = 13;
+  try { doc.addImage(LOGO_PDF, 'PNG', mL, y - 8, h * LOGO_ASPECT, h); } catch (err) {}
+  doc.setTextColor(0, 0, 0); doc.setFont('helvetica', 'bold'); doc.setFontSize(14);
+  doc.text('MEMORANDUM', pageW - mR, y + 2, { align: 'right' });
+  doc.setDrawColor(0, 0, 0); doc.setLineWidth(0.5); doc.line(mL, y + 10, pageW - mR, y + 10);
+  y += 19;
+  const kv = (k, v) => { doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.text(k, mL, y); doc.setFont('helvetica', 'normal'); doc.text(String(v || ''), mL + 20, y); y += 6; };
+  kv('To:', d.memoTo); kv('From:', d.memoFrom); kv('Date:', d.memoDate); kv('Subject:', d.memoTitle);
+  doc.setLineWidth(0.3); doc.line(mL, y - 2, pageW - mR, y - 2); y += 5;
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(10.5);
+  String(d.memoBody || '').split(/\n\n+/).forEach(par => {
+    const lines = doc.splitTextToSize(par.replace(/\s+/g, ' ').trim(), cw);
+    if (y + lines.length * 5 > 270) { doc.addPage(); y = 20; }
+    doc.text(lines, mL, y); y += lines.length * 5 + 3;
+  });
+  if (y > 215) { doc.addPage(); y = 20; }
+  y += 4;
+  doc.setFont('helvetica', 'bold'); doc.text('Acknowledgement:', mL, y);
+  doc.setFont('helvetica', 'normal');
+  const ack = doc.splitTextToSize('I confirm that I have read and understood this memorandum and will follow it.', cw - 36);
+  doc.text(ack, mL + 36, y); y += ack.length * 5 + 5;
+  doc.setFont('helvetica', 'bold'); doc.text('Name:', mL, y); doc.setFont('helvetica', 'normal');
+  doc.text((d.signerName || '') + (d.staffNo ? ' (' + d.staffNo + ')' : ''), mL + 36, y); y += 8;
+  doc.setFont('helvetica', 'bold'); doc.text('Signature:', mL, y); y += 2;
+  try { doc.addImage(d.sigImg, 'PNG', mL, y, 60, 22); } catch (err) {}
+  doc.setLineWidth(0.3); doc.line(mL, y + 23, mL + 70, y + 23); y += 29;
+  doc.setFont('helvetica', 'bold'); doc.text('Signed on:', mL, y); doc.setFont('helvetica', 'normal');
+  doc.text((d.signedAt || '') + ' (Dublin time)', mL + 36, y);
+  doc.setFontSize(8); doc.text('Bidvest Noonan · Connolly Site · ' + (d.memoTitle || ''), mL, 287);
+  const safe = s => String(s || '').replace(/[^a-z0-9]+/gi, '_');
+  return { doc, name: 'Signed_memo_' + safe(d.memoTitle) + '_' + safe(e.employeeNames[0]) + '_' + e.date + '.pdf' };
+}
+
 function buildPdf(e, sg) {
   sg = sg || {};
   const def = FORMS[e.type], d = e.data || {};

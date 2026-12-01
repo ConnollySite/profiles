@@ -92,6 +92,15 @@ c.addEventListener("pointermove",function(e){if(!drawing)return;var p=pos(e);ctx
 ["pointerup","pointercancel"].forEach(function(t){c.addEventListener(t,function(){drawing=false;});});
 document.getElementById("clear").onclick = fit;
 
+// Smaller signature image (about 500 px wide, white background): quick to send and fits in the Profiles entry
+function smallSig(){
+  var w = Math.min(500, c.width), s = w / c.width, o = document.createElement("canvas");
+  o.width = w; o.height = Math.round(c.height * s);
+  var x = o.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0,0,o.width,o.height);
+  x.drawImage(c, 0, 0, o.width, o.height);
+  return o.toDataURL("image/png");
+}
+
 var msg = document.getElementById("msg"), btn = document.getElementById("send");
 btn.onclick = function(){
   var name = document.getElementById("name").value.trim();
@@ -106,7 +115,7 @@ btn.onclick = function(){
     name: name,
     staffNumber: staffNo,
     signedAt: new Date().toISOString(),
-    signature: c.toDataURL("image/png")
+    signature: smallSig()
   };
   fetch(BACKEND, {method:"POST", mode:"no-cors", headers:{"Content-Type":"text/plain;charset=utf-8"}, body: JSON.stringify(payload)})
     .then(function(){
