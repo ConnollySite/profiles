@@ -555,7 +555,9 @@ function renderMore(app) {
   setHeader('More', S.cred.user, false);
   app.innerHTML = '<div class="card"><h2>Data</h2><button class="btn ghost" id="mRefresh">Refresh now</button><div class="sync">' + (outbox().length ? outbox().length + ' entries waiting to upload' : (S.syncedAt ? 'Last sync ' + esc(S.syncedAt) : 'Not synced yet')) + '</div></div>' +
     '<div class="card"><h2>Employees</h2><button class="btn ghost" id="mImport">Import / paste a list</button><div style="height:10px"></div><button class="btn ghost" id="mLeft">Show employees who left</button><div id="leftBox"></div></div>' +
+    '<div class="card"><h2>Signed memos</h2><div id="memoBox"></div></div>' +
     '<div class="card"><h2>Account</h2><button class="btn danger" id="mLogout">Sign out of this phone</button><div class="sync">Your PIN is remembered on this phone until you sign out.</div></div>';
+  drawMemoStatus();
   $('mRefresh').onclick = () => refresh(false);
   $('mImport').onclick = () => go('import');
   $('mLogout').onclick = () => { logout(''); toast('Signed out'); };
@@ -564,6 +566,34 @@ function renderMore(app) {
     $('leftBox').innerHTML = l.length ? l.map(e => personItem(e)).join('') : '<div class="empty">Nobody marked as left.</div>';
     bindItems($('leftBox'));
   };
+}
+
+/* ================= Signed memos: who has signed (More tab) ================= */
+let memoSel = '';
+function drawMemoStatus() {
+  const box = $('memoBox'); if (!box) return;
+  const memos = {};
+  S.entries.forEach(e => {
+    const d = e.data || {};
+    if (e.type !== 'NOTE' || d.kind !== 'memo' || !d.memoId) return;
+    const m = memos[d.memoId] = memos[d.memoId] || { id: d.memoId, title: d.memoTitle || d.memoId, date: e.date, ids: {} };
+    if (e.date > m.date) m.date = e.date;
+    e.employeeIds.forEach(i => { m.ids[i] = e; });
+  });
+  const list = Object.keys(memos).map(k => memos[k]).sort((a, b) => b.date.localeCompare(a.date));
+  if (!list.length) { box.innerHTML = '<div class="empty">No signed memos yet.</div>'; return; }
+  if (!memos[memoSel]) memoSel = list[0].id;
+  const m = memos[memoSel];
+  const active = S.employees.filter(e => e.status !== 'left').sort((a, b) => a.name.localeCompare(b.name));
+  const signed = active.filter(e => m.ids[e.id]), missing = active.filter(e => !m.ids[e.id]);
+  const extra = Object.keys(m.ids).filter(i => !active.some(e => e.id === i)).length;
+  box.innerHTML = (list.length > 1 ? '<select id="memoPick">' + list.map(x => '<option value="' + esc(x.id) + '"' + (x.id === memoSel ? ' selected' : '') + '>' + esc(x.title) + '</option>').join('') + '</select><div style="height:10px"></div>' : '<div class="hint" style="margin:0 0 8px">' + esc(m.title) + '</div>') +
+    '<div style="font-size:22px;font-weight:700">' + signed.length + ' of ' + active.length + ' signed</div>' +
+    (extra ? '<div class="sync">+ ' + extra + ' signed who are no longer active</div>' : '') +
+    '<h3 style="margin:14px 0 6px">Not signed yet (' + missing.length + ')</h3><div id="memoMissing">' + (missing.length ? missing.map(e => personItem(e)).join('') : '<div class="empty">Everyone has signed.</div>') + '</div>' +
+    '<h3 style="margin:14px 0 6px">Signed (' + signed.length + ')</h3><div id="memoSigned">' + (signed.length ? signed.map(e => personItem(e)).join('') : '<div class="empty">Nobody yet.</div>') + '</div>';
+  if ($('memoPick')) $('memoPick').onchange = () => { memoSel = $('memoPick').value; drawMemoStatus(); };
+  bindItems($('memoMissing')); bindItems($('memoSigned'));
 }
 
 /* ================= Import ================= */
